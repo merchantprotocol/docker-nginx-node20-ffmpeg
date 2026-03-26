@@ -1,7 +1,7 @@
 <p align="center">
-  <h1 align="center">Nginx + PHP 8.2 FPM</h1>
+  <h1 align="center">Nginx + Node 20 + FFmpeg</h1>
   <p align="center">
-    A production-grade, SOC 2 compliant Docker image for PHP web applications. Built on Ubuntu 24.04 with Nginx, PHP 8.2 FPM, ModSecurity WAF, and Wazuh SIEM integration.
+    A production-grade, SOC 2 compliant Docker image for Node.js applications with real-time audio/video processing. Built on Ubuntu 24.04 with Nginx, Node.js 20, FFmpeg, ModSecurity WAF, and Wazuh SIEM integration.
     <br />
     <a href="docs/ARCHITECTURE.md"><strong>Architecture</strong></a>
     &middot;
@@ -11,7 +11,8 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/php-8.2-8892BF.svg" alt="PHP 8.2">
+  <img src="https://img.shields.io/badge/node-20%20LTS-339933.svg" alt="Node 20">
+  <img src="https://img.shields.io/badge/ffmpeg-6.1-007808.svg" alt="FFmpeg">
   <img src="https://img.shields.io/badge/ubuntu-24.04%20LTS-E95420.svg" alt="Ubuntu 24.04">
   <img src="https://img.shields.io/badge/nginx-latest-009639.svg" alt="Nginx">
   <img src="https://img.shields.io/badge/ModSecurity-OWASP%20CRS%204.4-blue.svg" alt="ModSecurity WAF">
@@ -24,7 +25,8 @@
 
 | Category | Details |
 |----------|---------|
-| **Web Server** | Nginx with PHP 8.2 FPM over Unix socket |
+| **Runtime** | Node.js 20 LTS with Nginx reverse proxy |
+| **Audio/Video** | FFmpeg 6.1 for real-time format conversion (WebM/Opus, WAV, MP3, PCM, mu-law, etc.) |
 | **WAF** | ModSecurity 3 + OWASP Core Rule Set 4.4.0 |
 | **TLS** | TLS 1.2+ only, AEAD cipher suites, HSTS |
 | **Security Headers** | X-Frame-Options, X-Content-Type-Options, X-XSS-Protection, Referrer-Policy |
@@ -62,7 +64,7 @@ The container exposes:
 ```yaml
 services:
   app:
-    image: merchantprotocol/nginx-php82-fpm:latest
+    image: ghcr.io/merchantprotocol/docker-nginx-node20-ffmpeg:latest
     restart: unless-stopped
     ports:
       - "80:80"
@@ -81,10 +83,8 @@ Mount your application code to `/var/www/html`. The container supports runtime c
 
 | File in `nginx.d/` | Overrides |
 |---------------------|-----------|
-| `php-fpm.conf` | PHP-FPM pool configuration |
 | `nginx.conf` | Default Nginx server block |
 | `nginx-ssl.conf` | SSL server block |
-| `php.ini` | PHP configuration (FPM + CLI) |
 
 Additional extension points:
 
@@ -105,14 +105,14 @@ just run-with-uid 1001 1001
 Or pass build args directly:
 
 ```bash
-docker build --build-arg USER_ID=1001 --build-arg GROUP_ID=1001 -t merchantprotocol/nginx-php82-fpm .
+docker build --build-arg USER_ID=1001 --build-arg GROUP_ID=1001 -t docker-nginx-node20-ffmpeg .
 ```
 
 ## Security
 
 This image is designed for SOC 2 Type II compliance. Key controls include:
 
-- **Least privilege** -- Nginx and PHP-FPM run as `www-data` (non-root). No `sudo`, `gosu`, or dev tools installed.
+- **Least privilege** -- Nginx runs as `www-data` (non-root). No `sudo`, `gosu`, or dev tools installed.
 - **WAF** -- ModSecurity 3 with OWASP CRS blocks SQL injection, XSS, and other OWASP Top 10 attacks.
 - **Path restrictions** -- `.env`, `.git`, `/vendor`, `/config`, `/tmp`, and sensitive file extensions (`.sql`, `.yml`, `.ini`, `.zip`, `.sh`, `.log`) return 403.
 - **TLS hardening** -- TLS 1.0/1.1 disabled. Only ECDHE/DHE with AES-GCM ciphers accepted.
@@ -141,7 +141,6 @@ just test
 | `test-ssl` | TLS 1.2+ enforced |
 | `test-waf` | WAF blocks SQL injection |
 | `test-blocked-paths` | Sensitive files return 403 |
-| `test-php` | PHP 8.2 running, no dev tools |
 | `test-services` | Nginx, Supervisor, Cron, Wazuh all running |
 | `test-permissions` | Correct UID/GID mapping |
 
@@ -150,17 +149,12 @@ just test
 | Component | Version | Notes |
 |-----------|---------|-------|
 | Ubuntu | 24.04 LTS | Supported through 2029 |
-| PHP | 8.2 | Ondrej PPA |
 | Node.js | 20 LTS | Via NodeSource |
+| FFmpeg | 6.1 | Audio/video format conversion |
 | Nginx | Latest | Ubuntu package |
 | ModSecurity | 3.x | With OWASP CRS 4.4.0 |
 | Wazuh Agent | 4.9.0 | SIEM + FIM |
-| Composer | Latest | PHP dependency manager |
 | Yarn | Latest | Node.js package manager |
-
-### PHP Extensions
-
-bcmath, cli, curl, fpm, gd, igbinary, imap, intl, ldap, mbstring, memcached, msgpack, mysql, odbc, pgsql, readline, redis, soap, sqlite3, xml, zip
 
 ## Documentation
 
