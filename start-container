@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+
+# prepare the container
+mkdir -p /var/log/node/
+
+# prepare SSL on the container
+chmod +x /opt/scripts/make-localhost-cert
+/opt/scripts/make-localhost-cert /var/www/localhost.crt
+
+# Prepare custom nginx files
+mkdir -p /var/www/html/nginx.d/
+if test -e /var/www/html/nginx.d/nginx.conf; then
+    cp /var/www/html/nginx.d/nginx.conf /etc/nginx/sites-available/default
+fi
+if test -e /var/www/html/nginx.d/nginx-ssl.conf; then
+    cp /var/www/html/nginx.d/nginx-ssl.conf /etc/nginx/sites-enabled/default-ssl
+fi
+if test -e /var/www/html/nginx.d/modsec-exclusions.conf; then
+    cp /var/www/html/nginx.d/modsec-exclusions.conf /etc/nginx/modsec/crs/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
+    # Apply SecRuleEngine directive from exclusions to the base config
+    # (RESPONSE-999 overrides don't take effect in ModSecurity-nginx)
+    if grep -q '^SecRuleEngine' /var/www/html/nginx.d/modsec-exclusions.conf; then
+        ENGINE=$(grep '^SecRuleEngine' /var/www/html/nginx.d/modsec-exclusions.conf | head -1)
+        sed -i "s/^SecRuleEngine .*/$ENGINE/" /etc/nginx/modsec/modsecurity.conf
+    fi
+    # If SecRuleEngine Off, disable modsecurity in nginx vhosts entirely
+    if grep -q '^SecRuleEngine Off' /var/www/html/nginx.d/modsec-exclusions.conf; then
+        sed -i 's/modsecurity on;/modsecurity off;/g' /etc/nginx/sites-enabled/default-ssl /etc/nginx/sites-available/default 2>/dev/null
+    fi
+fi
+
+# Moving potential supervisor files
+if test -d /var/www/html/supervisor.d/; then
+    cp -r /var/www/html/supervisor.d/* /etc/supervisor/conf.d/
+fi
+
+# Prep the cron.d directory
+mkdir -p /var/log/html/cron.d/
+chmod o+rwx /var/www/html/cron.d/*.sh 2>/dev/null
+find /var/www/html/cron.d -type f ! -path '*.sh' -delete 2>/dev/null
+
+# Process web app startup specifics (install, build, migrations, etc.)
+if test -d /var/www/html/docker.d/; then
+    chmod o+rwx /var/www/html/docker.d/*.sh
+
+    for file in /var/www/html/docker.d/*.sh
+    do
+    filename=$(basename "$file")
+    "$file" >> /var/log/"$filename".log 2>&1
+    done
+
+fi
+
+# Setting web application permissions
+chown -R www-data:www-data /var/www/html
+find /var/www/html/ -type f ! -path '*.sh' -exec chmod 644 {} \;
+find /var/www/html/ -type d -exec chmod 755 {} \;
+
+# Enable Wazuh agent only when WAZUH_MANAGER is configured
+if [ -n "$WAZUH_MANAGER" ] && [ -f /var/ossec/etc/ossec.conf ]; then
+    sed -i "s|<address>.*</address>|<address>${WAZUH_MANAGER}</address>|" /var/ossec/etc/ossec.conf
+    if [ -n "$WAZUH_AGENT_NAME" ]; then
+        sed -i "s|<agent_name>.*</agent_name>|<agent_name>${WAZUH_AGENT_NAME}</agent_name>|" /var/ossec/etc/ossec.conf
+    fi
+    sed -i 's/autostart=false/autostart=true/' /etc/supervisor/supervisord.conf
+fi
+
+# Start the container services (this runs foreground — must be last)
+exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf
