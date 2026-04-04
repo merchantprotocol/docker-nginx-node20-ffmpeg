@@ -29,7 +29,8 @@ if test -e /var/www/html/nginx.d/modsec-exclusions.conf; then
     fi
 fi
 
-# Moving potential supervisor files
+# Moving potential supervisor files — clear stale configs first
+rm -f /etc/supervisor/conf.d/*.conf 2>/dev/null
 if test -d /var/www/html/supervisor.d/; then
     cp -r /var/www/html/supervisor.d/* /etc/supervisor/conf.d/
 fi
